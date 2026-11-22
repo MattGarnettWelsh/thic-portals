@@ -10,7 +10,8 @@
 -- Two deliberate choices:
 --
 --  1. Detection is by feature, never by build number or interface version. When
---     Blizzard moves one of these again, the fallback chain still resolves.
+--     Blizzard moves one of these again, the fallback chain still resolves. The
+--     one exception is raidTargetNeedsClick, which has no feature to detect.
 --
 --  2. The spell and item shims prefer the legacy global, with the C_* form as the
 --     fallback, so Classic Era and TBC keep taking the path they already ship on.
@@ -139,5 +140,20 @@ else
         return false
     end
 end
+
+-- Returns: the value, or nil when it is a secret value. Tainted code errors when
+-- it compares a secret, and unit names and GUIDs can be secret outside the group.
+local issecretvalue = issecretvalue
+function Compat.readable(value)
+    if issecretvalue and issecretvalue(value) then
+        return nil
+    end
+    return value
+end
+
+-- True when SetRaidTarget is protected, so a raid marker can only be set from a
+-- secure click. No API reports that, so unlike the shims above this goes by
+-- client: Forever is the only supported client that protects it.
+Compat.raidTargetNeedsClick = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
 
 return Compat

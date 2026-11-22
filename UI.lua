@@ -351,9 +351,20 @@ function UI.setIconSpellTexture(actionButton, portal)
 end
 
 function UI.setIconSpell(inviteData, destination)
-    -- Set up secure actions for casting the spell
-    inviteData.actionButton:SetAttribute("type", "spell")
-    inviteData.actionButton:SetAttribute("spell", inviteData.portal.spellName)
+    -- Clear any unit left over from targeting a customer
+    inviteData.actionButton:SetAttribute("unit", nil)
+
+    if Compat.raidTargetNeedsClick then
+        -- SetRaidTarget is protected here, so this secure click also puts the star
+        -- over our head; "!" leaves an existing star alone instead of toggling it off
+        inviteData.actionButton:SetAttribute("type", "macro")
+        inviteData.actionButton:SetAttribute("macrotext",
+            "/cast " .. inviteData.portal.spellName .. "\n/tm [@player] !1")
+    else
+        -- Set up secure actions for casting the spell
+        inviteData.actionButton:SetAttribute("type", "spell")
+        inviteData.actionButton:SetAttribute("spell", inviteData.portal.spellName)
+    end
 
     if inviteData.portal.matched then
         Utils.debugPrint("Setting icon spell for " .. destination)
@@ -378,6 +389,7 @@ function UI.setTradeIcon(inviteData)
         inviteData.actionButton.icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01") -- Example trade icon
 
         -- If the player is already targeted, enable /trade
+        inviteData.actionButton:SetAttribute("unit", nil)
         inviteData.actionButton:SetAttribute("type", "macro")
         inviteData.actionButton:SetAttribute("macrotext", "/trade")
         inviteData.actionButton:SetEnabled(true)
@@ -390,9 +402,16 @@ function UI.setTradeIcon(inviteData)
         -- Update the icon texture to a "target" icon (use hunter's mark)
         inviteData.actionButton.icon:SetTexture("Interface\\Icons\\Ability_Hunter_SniperShot") -- Example target icon
 
-        -- Otherwise, clicking will target the player
-        inviteData.actionButton:SetAttribute("type", "macro")
-        inviteData.actionButton:SetAttribute("macrotext", "/target " .. inviteData.name)
+        -- Otherwise, clicking will target the player. Use their unit token where we
+        -- can: on Forever names carry a last name, so "/target <name>" may not resolve
+        local unit = Events.unitForInvite(inviteData)
+        if unit then
+            inviteData.actionButton:SetAttribute("type", "target")
+            inviteData.actionButton:SetAttribute("unit", unit)
+        else
+            inviteData.actionButton:SetAttribute("type", "macro")
+            inviteData.actionButton:SetAttribute("macrotext", "/target " .. inviteData.name)
+        end
         inviteData.actionButton:SetEnabled(true)
         inviteData.actionButton:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -496,6 +515,7 @@ function UI.updateTicketFrame()
         UI.setTradeIcon({
             actionButton = UI.ticketFrame.actionButton,
             name = inviteData.name,
+            guid = inviteData.guid,
             targetted = inviteData.targetted
         })
     else

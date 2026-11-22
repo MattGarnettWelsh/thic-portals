@@ -85,12 +85,13 @@ function InviteTrade.invitePlayer(sender)
 end
 
 -- Function to create a pending invite entry
-function InviteTrade.createPendingInvite(playerName, playerClass, sender, message, destinationKeyword)
+function InviteTrade.createPendingInvite(playerName, playerClass, sender, message, destinationKeyword, guid)
     Events.pendingInvites[playerName] = {
         timestamp = time(),
         class = playerClass,
         name = playerName,
         fullName = sender,
+        guid = guid,
         destination = destinationKeyword,
         originalMessage = message,
         hasJoined = false,
@@ -172,7 +173,7 @@ function InviteTrade.handleAdvancedKeywordInvite(message)
 end
 
 -- Main function to handle invites and messages
-function InviteTrade.handleInviteAndMessage(sender, playerName, playerClass, message, destinationOnly)
+function InviteTrade.handleInviteAndMessage(sender, playerName, playerClass, message, destinationOnly, guid)
     -- Check if we've reached the maximum number of simultaneous tickets
     local currentTicketCount = 0
     for _, inviteData in pairs(Events.pendingInvites) do
@@ -223,7 +224,7 @@ function InviteTrade.handleInviteAndMessage(sender, playerName, playerClass, mes
             return
         end
         InviteTrade.invitePlayer(sender)
-        InviteTrade.createPendingInvite(playerName, playerClass, sender, message, destinationKeyword)
+        InviteTrade.createPendingInvite(playerName, playerClass, sender, message, destinationKeyword, guid)
     end
 
     -- Update pending invite destination if a destination keyword is found in the new message
@@ -242,6 +243,11 @@ end
 
 -- Function to mark yourself with a star when someone accepts the party invite
 function InviteTrade.markSelfWithStar()
+    -- Where SetRaidTarget is protected, the portal button sets the star instead
+    if Compat.raidTargetNeedsClick then
+        return
+    end
+
     SetRaidTarget("player", 1) -- 1 corresponds to the star raid marker
 end
 

@@ -21,7 +21,68 @@ Events.uiInitialized = false -- Flag to track if UI has been created
 --     hasPaid = false,
 --     ticketFrame = nil, -- Reference to the ticket frame for this player
 --     targetted = false, -- Whether this player is currently targeted
+--     guid = "Player-...", -- From the request message, matches the player whatever their name format
 -- }
+
+-- Collapses the spellings one player's name can arrive in into a single key.
+-- Forever has no realms: "Cline-Gloomhaunt", "Cline Gloomhaunt" and UnitName's
+-- separate "Cline", "Gloomhaunt" all name the same character.
+local function nameKey(name)
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    return (name:lower():gsub("[%s%-]+", " "))
+end
+
+-- Finds the customer behind a unit token such as "NPC" (the trade partner) or
+-- "target". The GUID is tried first because it never depends on name format.
+-- Returns: the pendingInvites key and its data, or nil
+function Events.findInviteForUnit(unit)
+    local guid = Compat.readable(UnitGUID(unit))
+    if guid then
+        for sender, inviteData in pairs(Events.pendingInvites) do
+            if inviteData.guid == guid then
+                return sender, inviteData
+            end
+        end
+    end
+
+    local firstName, lastName = UnitName(unit)
+    firstName, lastName = Compat.readable(firstName), Compat.readable(lastName)
+    if not firstName then
+        return nil
+    end
+
+    local candidates = {[nameKey(firstName)] = true}
+    if lastName and lastName ~= "" then
+        candidates[nameKey(firstName .. " " .. lastName)] = true
+    end
+
+    for sender, inviteData in pairs(Events.pendingInvites) do
+        if candidates[nameKey(inviteData.name)] or candidates[nameKey(inviteData.fullName)] then
+            return sender, inviteData
+        end
+    end
+end
+
+-- Returns: the party or raid unit token for a customer, found by GUID, or nil
+function Events.unitForInvite(inviteData)
+    if not inviteData.guid then
+        return nil
+    end
+
+    local prefix, count = "party", GetNumSubgroupMembers()
+    if IsInRaid() then
+        prefix, count = "raid", GetNumGroupMembers()
+    end
+
+    for index = 1, count do
+        local unit = prefix .. index
+        if Compat.readable(UnitGUID(unit)) == inviteData.guid then
+            return unit
+        end
+    end
+end
 
 local function printEvent(event)
     if Config.Settings then
@@ -168,7 +229,8 @@ function Events.onEvent(self, event, ...)
                 end
 
                 -- Handle the invite and message logic
-                InviteTrade.handleInviteAndMessage(nameAndServer, name, englishClass, message, destinationOnly)
+                InviteTrade.handleInviteAndMessage(nameAndServer, name, englishClass, message, destinationOnly,
+                    args[12])
             end
         end
 
@@ -298,18 +360,11 @@ function Events.onEvent(self, event, ...)
                 inviteData.targetted = false
             end
 
-            -- Get the name and realm of the current target
-            local targetName, targetRealm = UnitName("target", true)
-            if targetName then
-                -- Check if the target is in the pending invites
-                for sender, inviteData in pairs(Events.pendingInvites) do
-                    if inviteData.name == targetName then
-                        inviteData.targetted = true
-                        Utils.debugPrint("Target set to: " .. targetName)
-
-                        break
-                    end
-                end
+            -- Flag the customer we just targeted, if any
+            local _, targetInvite = Events.findInviteForUnit("target")
+            if targetInvite then
+                targetInvite.targetted = true
+                Utils.debugPrint("Target set to: " .. targetInvite.name)
             end
 
             -- Refresh the ticket frame in case we need to change the trade icon
@@ -327,8 +382,10 @@ end
 
 -- Function to store the current trader's information
 function Events.storeCurrentTrader()
-    Config.currentTraderName, Config.currentTraderRealm = UnitName("NPC", true)
-    Utils.debugPrint("Current trader: " .. (Config.currentTraderName or "Unknown"))
+    -- Store the ticket's own key: on Forever UnitName splits first and last name,
+    -- so the raw name may not match the key the ticket was stored under
+    Config.currentTraderName = Events.findInviteForUnit("NPC")
+    Utils.debugPrint("Current trader: " .. (Config.currentTraderName or "not a customer"))
 end
 
 -- Function to update trade money
