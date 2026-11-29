@@ -1,0 +1,10 @@
+package-as: ThicPortals
+
+# The same files build.ps1 leaves out of the CurseForge zip.
+# Dotfiles and dot-folders (.git, .github, .gitignore) are left out by the packager itself.
+ignore:
+  - dist
+  - tests
+  - Testaments
+  - build.ps1
+  - "# ThicPortals Workflow - README.md"

@@ -1,0 +1,27 @@
+name: Package and release
+
+# Push a version tag (e.g. `git tag 3.6.2 && git push origin 3.6.2`) to build
+# ThicPortals with the BigWigs packager and attach the zip plus release.json to
+# a GitHub release. Addon managers that install from GitHub, like CurseBreaker
+# and WowUp, read release.json to pick the build for each client.
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Package and upload
+        uses: BigWigsMods/packager@v2
+        env:
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
